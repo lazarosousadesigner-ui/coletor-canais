@@ -28,7 +28,11 @@ def contagem(n):
 
 
 def falha(e):
-    return f"ERRO ({type(e).__name__})" if DISCRETO else f"ERRO {e}"
+    if not DISCRETO:
+        return f"ERRO {e}"
+    import re
+    cod = re.search(r": (\d{3}) ", str(e))  # só o código HTTP, sem detalhes
+    return f"ERRO ({type(e).__name__}{' ' + cod.group(1) if cod else ''})"
 
 
 def log(msg):
