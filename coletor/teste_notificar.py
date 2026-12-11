@@ -131,6 +131,55 @@ class Testes(unittest.TestCase):
                                    {"title": "t"}, apagados.append)
         self.assertEqual((ok, sumiram, apagados), (1, 2, ["e2", "e3"]))
 
+    # ---------- fora da curva ----------
+    def _docs(self, views_novo=5000, dias=2):
+        pub = lambda i, v, d: {"video_id": f"v{i}", "status": "publicado", "views": v, "titulo": f"Vídeo {i}",
+                               "publicado": (DIA - timedelta(days=d)).isoformat()}
+        return {"resumo": {"canais": [{"id": "arquiba90", "nome": "ARQUIBA90"}]},
+                "videos:arquiba90:yt": [pub(0, views_novo, dias), pub(1, 300, 20), pub(2, 500, 15), pub(3, 400, 10)]}
+
+    def test_fora_da_curva_acha_e_nao_repete(self):
+        achados = n.fora_da_curva(self._docs(), DIA)
+        self.assertEqual([k for k, _ in achados], ["yt:v0"])
+        self.assertIn("12,5× a média", achados[0][1]["body"])
+        self.assertEqual(achados[0][1]["url"], "/#/arquiba90/metricas/yt")
+        self.assertEqual(n.fora_da_curva(self._docs(), DIA, {"yt:v0"}), [])
+
+    def test_fora_da_curva_regras(self):
+        self.assertEqual(n.fora_da_curva(self._docs(views_novo=1100), DIA), [])     # menos de 3×
+        self.assertEqual(n.fora_da_curva(self._docs(dias=9), DIA), [])              # mais de 7 dias
+        d = self._docs(); d["videos:arquiba90:yt"] = d["videos:arquiba90:yt"][:3]   # só 2 na base
+        self.assertEqual(n.fora_da_curva(d, DIA), [])
+
+    def test_fora_da_curva_envia_uma_vez_e_respeita_silencio(self):
+        sb = SbFalso({"dados": {"totais": n.totais(resumo())}, "enviado_em": "t0"}, [{"endpoint": "e1", "p256dh": "p", "auth": "a"}])
+        visto = []
+        with mock.patch.object(n, "enviar", lambda ins, nt, ao: (visto.append(nt), (1, 0))[1]):
+            noite = DIA.replace(hour=23, minute=30)
+            self.assertEqual(n.notificar(sb, resumo(), False, noite, docs=self._docs()), "silêncio noturno")
+            r = n.notificar(sb, resumo(), False, DIA, docs=self._docs())
+            self.assertEqual(r, "enviado (fora da curva)")
+            self.assertNotRegex(r, r"\d")
+            self.assertEqual(len(visto), 1)
+            self.assertEqual(sb.estado["dados"]["fora_ja"], ["yt:v0"])
+            self.assertEqual(n.notificar(sb, resumo(), False, DIA + timedelta(minutes=30), docs=self._docs()), "sem mudança")
+            self.assertEqual(len(visto), 1)
+
+    def test_varios_fora_viram_um_aviso(self):
+        d = self._docs()
+        for i in range(4, 8):
+            d["videos:arquiba90:yt"].append({"video_id": f"n{i}", "status": "publicado", "views": 6000, "titulo": "x",
+                                             "publicado": (DIA - timedelta(days=1)).isoformat()})
+        d["videos:arquiba90:yt"] += [{"video_id": f"b{i}", "status": "publicado", "views": 100, "titulo": "y",
+                                      "publicado": (DIA - timedelta(days=30)).isoformat()} for i in range(20)]
+        sb = SbFalso({"dados": {"totais": n.totais(resumo())}, "enviado_em": "t0"}, [{"endpoint": "e1"}])
+        visto = []
+        with mock.patch.object(n, "enviar", lambda ins, nt, ao: (visto.append(nt), (1, 0))[1]):
+            n.notificar(sb, resumo(), False, DIA, docs=d)
+        self.assertEqual(len(visto), 1)
+        self.assertEqual(visto[0]["title"], "5 vídeos fora da curva")
+        self.assertEqual(len(sb.estado["dados"]["fora_ja"]), 5)
+
     def test_sem_chaves_nao_faz_nada(self):
         with mock.patch.dict(os.environ, {"VAPID_PRIVATE_KEY": ""}):
             self.assertEqual(n.notificar(SbFalso(), resumo(), False, DIA), "push não configurado")
