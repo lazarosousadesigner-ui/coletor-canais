@@ -5,8 +5,6 @@ Regras:
   - só envia se os totais mudaram desde a última notificação enviada;
   - "Coleta com erro" no máximo uma vez a cada 6 h, sem detalhes (entre um aviso e outro,
     segue notificando o que mudou nos canais que foram lidos);
-  - vídeo "fora da curva" (mais de 3× a média de views do canal na plataforma, publicado há até
-    7 dias): um aviso por vídeo, uma vez só (fica marcado em push_estado.dados.fora_ja);
   - PC e nuvem podem rodar juntos: o último envio fica em push_estado (Supabase) e quem
     envia primeiro "reserva" o envio (PATCH condicionado), o outro desiste.
 
@@ -29,11 +27,6 @@ TITULO = "Canais atualizados"
 TAG = "coleta"
 URL = "/"
 ERRO_INTERVALO = timedelta(hours=6)
-FORA_FATOR = 3          # views acima de 3× a média do canal na plataforma
-FORA_JANELA = timedelta(days=7)
-FORA_MIN_BASE = 3       # precisa de pelo menos 3 outros vídeos para ter média
-FORA_MIN_VIEWS = 100    # abaixo disso o "3×" é ruído
-PLAT = {"yt": "YouTube", "tt": "TikTok"}
 ID_ESTADO = "ultimo"
 
 
@@ -130,44 +123,6 @@ def decidir(estado, resumo, falhou, agora):
                                                 "tag": TAG, "url": URL}
 
 
-# ---------- vídeo fora da curva ----------
-def _quando(txt):
-    try:
-        d = datetime.fromisoformat(str(txt).replace("Z", "+00:00"))
-        return d if d.tzinfo else d.replace(tzinfo=BRASILIA)
-    except (TypeError, ValueError):
-        return None
-
-
-def fora_da_curva(docs, agora, ja=()):
-    """Vídeos recentes com views acima de FORA_FATOR × a média dos outros vídeos publicados do
-    mesmo canal e plataforma. Devolve [(chave, notificação)], sem os já avisados."""
-    nomes = {c.get("id"): c.get("nome") or c.get("id") for c in ((docs or {}).get("resumo") or {}).get("canais", [])}
-    achados = []
-    for k, vids in (docs or {}).items():
-        if not k.startswith("videos:") or not isinstance(vids, list):
-            continue
-        _, cid, plat = k.split(":")
-        pub = [v for v in vids if v.get("status") == "publicado" and v.get("views") is not None and _quando(v.get("publicado"))]
-        for v in pub:
-            chave = f"{plat}:{v.get('video_id')}"
-            if chave in ja or agora - _quando(v["publicado"]) > FORA_JANELA or v["views"] < FORA_MIN_VIEWS:
-                continue
-            outros = [x["views"] for x in pub if x is not v]
-            if len(outros) < FORA_MIN_BASE:
-                continue
-            media = sum(outros) / len(outros)
-            if media <= 0 or v["views"] <= FORA_FATOR * media:
-                continue
-            vezes = f"{v['views'] / media:.1f}".replace(".", ",").replace(",0", "")
-            titulo = (v.get("titulo") or "vídeo").strip()
-            titulo = titulo if len(titulo) <= 60 else titulo[:59] + "…"
-            achados.append((chave, {"title": f"Fora da curva: {nomes.get(cid, cid)}",
-                                    "body": f"\u201c{titulo}\u201d tem {numero(v['views'])} views no {PLAT.get(plat, plat)}, {vezes}× a média do canal.",
-                                    "tag": f"fora-{chave}", "url": f"/#/{cid}/metricas/{plat}"}))
-    return achados
-
-
 # ---------- envio ----------
 def _vapid():
     from py_vapid import Vapid01
@@ -206,44 +161,25 @@ def enviar(inscricoes, notif, ao_sumir=None):
     return ok, sumiram
 
 
-def notificar(sb, resumo, falhou, agora=None, docs=None):
-    """Chamado no fim da coleta. Devolve um texto curto (sem números nem títulos) para o log."""
+def notificar(sb, resumo, falhou, agora=None):
+    """Chamado no fim da coleta. Devolve um texto curto (sem números) para o log."""
     if not configurado():
         return "push não configurado"
     agora = agora or datetime.now(BRASILIA)
     estado = ler_estado(sb)
     motivo, dados, notif = decidir(estado, resumo, falhou, agora)
-    # Fora da curva: fora do silêncio noturno (avisa de manhã), uma vez por vídeo.
-    base = dados if dados is not None else dict((estado or {}).get("dados") or {})
-    ja = list(base.get("fora_ja") or [])
-    fora = [] if silencio(agora) or not docs else fora_da_curva(docs, agora, set(ja))
-    if fora:
-        dados = {**base, "fora_ja": (ja + [k for k, _ in fora])[-300:]}
-        motivo = motivo if notif else "fora da curva"
     if dados is None:
         return motivo
     if not reservar(sb, estado, dados, agora):
         return "outro coletor já tratou esta coleta"
-    avisos_fora = [n for _, n in fora]
-    if len(avisos_fora) > 2:  # vários de uma vez (ex.: primeira coleta com a regra): um aviso só
-        canais = list(dict.fromkeys(n["title"].split(": ", 1)[1] for n in avisos_fora))
-        avisos_fora = [{"title": f"{len(avisos_fora)} vídeos fora da curva",
-                        "body": "Acima de 3× a média do canal: " + ", ".join(canais) + ". Abra o painel para ver.",
-                        "tag": "fora-varios", "url": URL}]
-    notifs = ([notif] if notif else []) + avisos_fora
-    if not notifs:
+    if notif is None:
         return motivo
     inscricoes = sb.ler("push_inscricoes", colunas="endpoint,p256dh,auth")
     if not inscricoes:
         return "ninguém com o sino ligado"
-    sumiram = 0
-    for nt in notifs:
-        _, s_ = enviar(inscricoes, nt, lambda ep: sb.apagar("push_inscricoes", {"endpoint": f"eq.{ep}"}))
-        sumiram += s_
-        if s_:
-            inscricoes = sb.ler("push_inscricoes", colunas="endpoint,p256dh,auth")
-    extra = ", fora da curva" if fora and notif else ""
-    return f"enviado ({motivo}{extra})" + (", inscrição vencida apagada" if sumiram else "")
+    ok, sumiram = enviar(inscricoes, notif,
+                         lambda ep: sb.apagar("push_inscricoes", {"endpoint": f"eq.{ep}"}))
+    return f"enviado ({motivo})" + (", inscrição vencida apagada" if sumiram else "")
 
 
 if __name__ == "__main__":
