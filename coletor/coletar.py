@@ -15,7 +15,7 @@ import time
 import traceback
 
 from armazem import Armazem, agora_utc
-from config import BANCO, CANAIS, DADOS, LOGS
+from config import BANCO, CANAIS, DADOS, LOGS, ORIGEM_CANAIS
 
 
 # Repositório público (Actions): log sem números, títulos ou mensagens de erro.
@@ -107,7 +107,7 @@ def main():
         armazem = sbm.ArmazemDuplo(Armazem(BANCO), nuvem)
     else:
         armazem = Armazem(BANCO)
-    log(f"destino: {destino if nuvem or destino == 'local' else 'local'}")
+    log(f"destino: {destino if nuvem or destino == 'local' else 'local'} · canais: {ORIGEM_CANAIS}")
     try:
         hora = agora_utc()[:16] + ":00Z"
         if destino != "nuvem":  # arquivos do PC (capas produzidas, leitura dos Studios)
@@ -132,6 +132,9 @@ def main():
         if a.so != "tt":
             import coleta_youtube
             for c in canais:
+                if not c.get("yt_canal") or not c.get("yt_token"):  # sem canal ou sem token: segue
+                    log(f"yt {c['id']}: sem leitura ({'sem canal' if not c.get('yt_canal') else 'sem token'})")
+                    continue
                 inicio = agora_utc()
                 try:
                     n = coleta_youtube.coletar(c, armazem, hora)
@@ -147,6 +150,9 @@ def main():
             with sync_playwright() as pw:
                 nav = coleta_tiktok.abrir_navegador(pw)
                 for c in canais:
+                    if not c.get("tt"):
+                        log(f"tt {c['id']}: sem leitura (sem perfil)")
+                        continue
                     inicio = agora_utc()
                     for tentativa in (1, 2):
                         try:

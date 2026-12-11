@@ -166,7 +166,7 @@ def resumo(db):
     canais = []
     for c in CANAIS:
         sc = st.get("canais", {}).get(c["id"], {})
-        canais.append({"id": c["id"], "nome": c["nome"], "tt_arroba": "@" + c["tt"],
+        canais.append({"id": c["id"], "nome": c["nome"], "tt_arroba": "@" + c["tt"] if c.get("tt") else None,
                        "yt_canal": c["yt_canal"],
                        "yt": resumo_plataforma(db, c["id"], "yt"),
                        "tt": resumo_plataforma(db, c["id"], "tt"),

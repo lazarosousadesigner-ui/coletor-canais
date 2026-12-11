@@ -79,7 +79,7 @@ def coletar(canal, armazem, hora):
         try:
             r = consultar(yt.API + "playlistItems", p, cab)
         except RuntimeError as e:
-            if "playlistNotFound" in str(e):  # canal sem nenhum vídeo
+            if "playlistNotFound" in str(e) or "cannot be found" in str(e):  # canal sem nenhum vídeo (a mensagem do Google vem cortada)
                 break
             raise
         ids += [i["contentDetails"]["videoId"] for i in r.get("items", [])]
@@ -108,6 +108,13 @@ def coletar(canal, armazem, hora):
                 "comentarios": num(s.get("commentCount")) if publico else None,
                 "compartilhamentos": None, "salvos": None,
             })
+
+    if canal.get("yt_publico"):  # canal sem token próprio: só dados públicos, sem Analytics
+        armazem.gravar_leitura(hora, canal["id"], "yt", {
+            "seguidores": num(est.get("subscriberCount")),
+            "videos_total": num(est.get("videoCount")), "curtidas_total": None,
+        }, videos)
+        return len(videos)
 
     hoje = date.today()
     base = {"ids": "channel==" + cid, "endDate": str(hoje)}
