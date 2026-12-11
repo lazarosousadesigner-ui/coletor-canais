@@ -85,9 +85,9 @@ def publicar(armazem_nuvem):
     db = espelho(armazem_nuvem.sb)
     docs = documentos(db)
     armazem_nuvem.gravar_cache(docs)
-    return len(docs)
+    return docs
 
 
 if __name__ == "__main__":
     from armazem_supabase import ArmazemSupabase
-    print("documentos publicados:", publicar(ArmazemSupabase()))
+    print("documentos publicados:", len(publicar(ArmazemSupabase())))

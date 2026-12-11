@@ -173,13 +173,20 @@ def main():
             else:
                 for aviso in avisos:
                     log(f"AVISO {aviso}")
+            docs = None
             try:
                 import publicar
-                publicar.publicar(nuvem)
+                docs = publicar.publicar(nuvem)
                 log("painel online atualizado")
             except Exception as e:
                 falhas += destino == "nuvem"
                 log(f"publicar painel: {falha(e)}")
+            try:  # push para os membros (só números da coleta; texto do log sem números)
+                import notificar
+                log("push: " + notificar.notificar(nuvem.sb, (docs or {}).get("resumo"),
+                                                   falhou=bool(falhas) or docs is None))
+            except Exception as e:
+                log(f"push: {falha(e)}")
     except Exception:
         log("ERRO GERAL " + (f"({sys.exc_info()[0].__name__})" if DISCRETO else traceback.format_exc()))
         falhas += 1

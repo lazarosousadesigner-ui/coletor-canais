@@ -17,12 +17,13 @@ BRASILIA = timezone(timedelta(hours=-3))
 # Chaves do Supabase no PC: arquivo fora do OneDrive e do repositório
 # (C:\Users\<você>\painel-canais\supabase.env, linhas NOME=valor). No GitHub Actions
 # vêm dos segredos. Variável já definida no ambiente tem prioridade.
-_ENV = DADOS.parent / "supabase.env"
-if _ENV.exists():
-    for _l in _ENV.read_text(encoding="utf-8").splitlines():
-        if "=" in _l and not _l.lstrip().startswith("#"):
-            _k, _v = _l.split("=", 1)
-            os.environ.setdefault(_k.strip(), _v.strip())
+# O mesmo vale para as chaves do push (push.env: VAPID_PRIVATE_KEY, VAPID_SUBJECT).
+for _ENV in (DADOS.parent / "supabase.env", DADOS.parent / "push.env"):
+    if _ENV.exists():
+        for _l in _ENV.read_text(encoding="utf-8").splitlines():
+            if "=" in _l and not _l.lstrip().startswith("#"):
+                _k, _v = _l.split("=", 1)
+                os.environ.setdefault(_k.strip(), _v.strip())
 
 # token = arquivo token_<nome>.json em %USERPROFILE%/.metricas-canais
 CANAIS = [

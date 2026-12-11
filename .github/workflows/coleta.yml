@@ -26,6 +26,8 @@ jobs:
       YT_TOKEN_GTA6: ${{ secrets.YT_TOKEN_GTA6 }}
       YT_TOKEN_ARQUIBA90: ${{ secrets.YT_TOKEN_ARQUIBA90 }}
       YT_TOKEN_VELLIX: ${{ secrets.YT_TOKEN_VELLIX }}
+      VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}   # push para o celular (sem o secret, só não notifica)
+      VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
       COLETAR_TIKTOK: ${{ vars.COLETAR_TIKTOK || '1' }}
       PAINEL_ORIGEM: actions
       LOG_DISCRETO: "1"
