@@ -35,6 +35,11 @@ def falha(e):
     return f"ERRO ({type(e).__name__}{' ' + cod.group(1) if cod else ''})"
 
 
+def erro_passageiro(e):
+    import re
+    return bool(re.search(r"\berro 5\d\d\b|\b(500|502|503|504)\b.*(backendError|INTERNAL|UNAVAILABLE|Internal error)", str(e)))
+
+
 def log(msg):
     LOGS.mkdir(parents=True, exist_ok=True)
     linha = f"{agora_utc()} {msg}"
@@ -136,14 +141,21 @@ def main():
                     log(f"yt {c['id']}: sem leitura ({'sem canal' if not c.get('yt_canal') else 'sem token'})")
                     continue
                 inicio = agora_utc()
-                try:
-                    n = coleta_youtube.coletar(c, armazem, hora)
-                    armazem.registrar_coleta(inicio, c["id"], "yt", True, itens=n)
-                    log(f"yt {c['id']}: {contagem(n)}")
-                except (Exception, SystemExit) as e:
-                    falhas += 1
-                    armazem.registrar_coleta(inicio, c["id"], "yt", False, str(e)[:500])
-                    log(f"yt {c['id']}: {falha(e)}")
+                for tentativa in (1, 2):
+                    try:
+                        n = coleta_youtube.coletar(c, armazem, hora)
+                        armazem.registrar_coleta(inicio, c["id"], "yt", True, itens=n)
+                        log(f"yt {c['id']}: {contagem(n)}")
+                        break
+                    except (Exception, SystemExit) as e:
+                        # Erro 5xx do Google (ex.: 500 backendError) costuma passar: tenta de novo 1 vez após 20 s.
+                        if tentativa == 1 and erro_passageiro(e):
+                            time.sleep(20)
+                            continue
+                        falhas += 1
+                        armazem.registrar_coleta(inicio, c["id"], "yt", False, str(e)[:500])
+                        log(f"yt {c['id']}: {falha(e)}")
+                        break
         if a.so != "yt" and os.environ.get("COLETAR_TIKTOK", "1") != "0":
             import coleta_tiktok
             from playwright.sync_api import sync_playwright
