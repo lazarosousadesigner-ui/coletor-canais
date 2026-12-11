@@ -28,7 +28,6 @@ jobs:
       YT_TOKEN_VELLIX: ${{ secrets.YT_TOKEN_VELLIX }}
       COLETAR_TIKTOK: ${{ vars.COLETAR_TIKTOK || '1' }}
       PAINEL_ORIGEM: actions
-      PAINEL_DADOS: ${{ runner.temp }}/dados
       LOG_DISCRETO: "1"
       PYTHONIOENCODING: utf-8
       PYTHONWARNINGS: ignore
@@ -56,4 +55,4 @@ jobs:
 
       - name: Coletar e gravar no Supabase
         working-directory: coletor
-        run: python coletar.py --destino nuvem
+        run: PAINEL_DADOS="$RUNNER_TEMP/dados" python coletar.py --destino nuvem
