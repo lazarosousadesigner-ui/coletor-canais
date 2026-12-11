@@ -3,8 +3,8 @@
 name: coleta
 
 on:
-  schedule:
-    - cron: "7,37 * * * *"   # UTC; minutos fora da hora cheia (o GitHub atrasa/pula na hora cheia)
+  # Disparado a cada 30 min (:07 e :37 UTC) pelo Supabase: pg_cron "coleta-github" chama public.disparar_coleta().
+  # O schedule do GitHub nunca disparou neste repositório.
   workflow_dispatch: {}
 
 concurrency:
