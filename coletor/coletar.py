@@ -202,7 +202,7 @@ def main():
             try:  # push para os membros (só números da coleta; texto do log sem números)
                 import notificar
                 log("push: " + notificar.notificar(nuvem.sb, (docs or {}).get("resumo"),
-                                                   falhou=bool(falhas) or docs is None))
+                                                   falhou=bool(falhas) or docs is None, docs=docs))
             except Exception as e:
                 log(f"push: {falha(e)}")
     except Exception:
