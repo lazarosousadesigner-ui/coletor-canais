@@ -4,7 +4,7 @@ name: coleta
 
 on:
   schedule:
-    - cron: "*/30 * * * *"   # UTC; o GitHub pode atrasar alguns minutos
+    - cron: "7,37 * * * *"   # UTC; minutos fora da hora cheia (o GitHub atrasa/pula na hora cheia)
   workflow_dispatch: {}
 
 concurrency:
