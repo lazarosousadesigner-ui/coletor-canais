@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+dados/
+*.db
+*.sqlite*
+*.log
+.env
+.env.*
+supabase.env
+token_*.json
+client_secret*.json

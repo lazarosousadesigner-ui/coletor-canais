@@ -1,0 +1,59 @@
+# Coleta YouTube + TikTok dos canais a cada 30 min e grava no Supabase.
+# Os dados ficam só no Supabase (privado). O log aqui é público: mostra só ok/erro por canal.
+name: coleta
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # UTC; o GitHub pode atrasar alguns minutos
+  workflow_dispatch: {}
+
+concurrency:
+  group: coleta
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  coletar:
+    if: github.repository_owner == 'lazarosousadesigner-ui'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      YT_CLIENT_SECRET_JSON: ${{ secrets.YT_CLIENT_SECRET_JSON }}
+      YT_TOKEN_GTA6: ${{ secrets.YT_TOKEN_GTA6 }}
+      YT_TOKEN_ARQUIBA90: ${{ secrets.YT_TOKEN_ARQUIBA90 }}
+      YT_TOKEN_VELLIX: ${{ secrets.YT_TOKEN_VELLIX }}
+      COLETAR_TIKTOK: ${{ vars.COLETAR_TIKTOK || '1' }}
+      PAINEL_ORIGEM: actions
+      PAINEL_DADOS: ${{ runner.temp }}/dados
+      LOG_DISCRETO: "1"
+      PYTHONIOENCODING: utf-8
+      PYTHONWARNINGS: ignore
+      TZ: America/Sao_Paulo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: coletor/requirements.txt
+
+      - name: Dependências
+        run: pip install -q -r coletor/requirements.txt
+
+      - name: Google Chrome
+        if: env.COLETAR_TIKTOK != '0'
+        run: |
+          if ! command -v google-chrome >/dev/null; then
+            python -m playwright install --with-deps chrome > /dev/null
+          fi
+
+      - name: Coletar e gravar no Supabase
+        working-directory: coletor
+        run: python coletar.py --destino nuvem

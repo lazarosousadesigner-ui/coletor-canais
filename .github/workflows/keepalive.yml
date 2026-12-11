@@ -1,0 +1,25 @@
+# O GitHub desliga workflows agendados de repositório público após 60 dias sem atividade.
+# Este reativa os dois toda semana pela API (sem commit).
+name: keepalive
+
+on:
+  schedule:
+    - cron: "17 9 * * 1"   # segunda, 09:17 UTC
+  workflow_dispatch: {}
+
+permissions:
+  actions: write
+
+jobs:
+  reativar:
+    if: github.repository_owner == 'lazarosousadesigner-ui'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Reativar workflows agendados
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for w in coleta.yml keepalive.yml; do
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$w/enable" && echo "$w ativo"
+          done
