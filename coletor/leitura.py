@@ -227,6 +227,7 @@ def serie(db, canal, plat, periodo):
 
 
 # ---------- vídeos ----------
+MEDIA_MAX_PCT = 300  # tempo médio / duração acima disso = leitura não confiável
 def videos(db, canal, plat):
     linhas = db.execute("""
       SELECT v.*, s.hora lido_em, s.views, s.curtidas, s.comentarios, s.compartilhamentos, s.salvos,
@@ -244,6 +245,11 @@ def videos(db, canal, plat):
                             ORDER BY hora DESC LIMIT 1""", (plat, d["video_id"], corte)).fetchone()
         d["views_24h"] = (d["views"] - ant["views"]) if ant and d["views"] is not None else None
         d["capa"] = f"/capas/{d['capa']}" if d.get("capa") else None
+        # Tempo médio acima de 3 voltas completas não é plausível (ex.: 1.808 s num vídeo de 28 s
+        # com 16 views no YouTube Analytics). Guarda o bruto e trata como sem leitura confiável.
+        if d.get("media_pct") is not None and d["media_pct"] > MEDIA_MAX_PCT:
+            d["media_pct_bruto"], d["media_pct"], d["media_s"] = d["media_pct"], None, None
+            d["media_aviso"] = "valor fora do possível no YouTube Analytics (poucas views)"
         out.append(d)
     out.sort(key=lambda v: (v["views"] is None, -(v["views"] or 0)))
     return out
